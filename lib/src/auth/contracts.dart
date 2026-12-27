@@ -49,7 +49,7 @@ abstract interface class TokenRefreshHandler {
 enum AuthMode { required, optional, none }
 
 // Stable metadata key for [AuthRequestSettings], with no Dio dependency.
-const authRequestSettingsKey = 'reusable_network.auth.settings';
+const authRequestSettingsKey = 'netora.auth.settings';
 
 // Per-request settings. Replay opt-in never makes streams/multipart reusable.
 final class AuthRequestSettings {

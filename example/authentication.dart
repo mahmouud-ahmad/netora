@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:reusable_network/reusable_network.dart';
+import 'package:netora/netora.dart';
 
 // Offline demonstration only: replace memory storage with secure application
 // storage in production. No token values are printed.

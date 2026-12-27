@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:reusable_network/reusable_network.dart';
+import 'package:netora/netora.dart';
 import 'package:test/test.dart';
 
 void main() {

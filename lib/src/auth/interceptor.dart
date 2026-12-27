@@ -143,7 +143,7 @@ final class AuthInterceptor extends Interceptor {
   // DioApiClient; direct Dio consumers can pass this as Options.extra.
   Map<String, Object?> prepareMetadata(Map<String, Object?> metadata) => {
     ...metadata,
-    'reusable_network.auth.session': _SessionStamp(
+    'netora.auth.session': _SessionStamp(
       authentication.session,
       authentication.session.generation,
     ),
@@ -152,7 +152,7 @@ final class AuthInterceptor extends Interceptor {
   // True after the auth policy binds a prepared logical stamp to this session.
   // Public exclusions remain independent of login/logout and retry backoff.
   bool isSessionBound(Map<String, Object?> metadata) {
-    final stamp = metadata['reusable_network.auth.session'];
+    final stamp = metadata['netora.auth.session'];
     return stamp is _SessionStamp &&
         identical(stamp.session, authentication.session) &&
         stamp.sessionBound;
@@ -238,7 +238,7 @@ final class AuthInterceptor extends Interceptor {
         throw const AuthenticationDestinationException();
       }
       final settings = authentication.requestPolicy.settingsFor(context);
-      final stamp = options.extra['reusable_network.auth.session'];
+      final stamp = options.extra['netora.auth.session'];
       final generation =
           stamp is _SessionStamp &&
               identical(stamp.session, authentication.session)

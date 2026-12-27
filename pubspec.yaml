@@ -1,4 +1,4 @@
-name: reusable_network
+name: netora
 description: Reusable Dio networking with optional authentication, reliability, file transfers, secure HTTP caching and offline reads.
 version: 0.5.0
 publish_to: none

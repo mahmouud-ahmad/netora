@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:reusable_network/reusable_network.dart';
+import 'package:netora/netora.dart';
 
 // An offline demonstration; only the fake transport requires importing Dio.
 Future<void> main() async {

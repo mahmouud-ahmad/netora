@@ -4,10 +4,10 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:test/test.dart';
-import 'package:reusable_network/reusable_network.dart';
-import 'package:reusable_network/src/observability/correlation_guard.dart';
-import 'package:reusable_network/src/observability/tracker.dart';
-import 'package:reusable_network/src/transfer/response_gate.dart';
+import 'package:netora/netora.dart';
+import 'package:netora/src/observability/correlation_guard.dart';
+import 'package:netora/src/observability/tracker.dart';
+import 'package:netora/src/transfer/response_gate.dart';
 
 void main() {
   test('shared interceptors survive duplicate disposal of one client', () {

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:reusable_network/reusable_network.dart';
+import 'package:netora/netora.dart';
 
 // Offline composition. The only Dio-specific code is the fake adapter.
 Future<void> main() async {

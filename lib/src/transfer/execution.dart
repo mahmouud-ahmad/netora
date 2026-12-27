@@ -6,7 +6,7 @@ import '../errors.dart';
 import 'response_gate.dart';
 import 'transfer_errors.dart';
 
-const transferExecutionKey = 'reusable_network.transfer.execution';
+const transferExecutionKey = 'netora.transfer.execution';
 
 // Private capability created only by the transfer implementation.
 final class TransferExecution {

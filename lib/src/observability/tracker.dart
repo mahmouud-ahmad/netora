@@ -4,7 +4,7 @@ import '../timing.dart';
 import 'events.dart';
 import 'shared_interceptor.dart';
 
-const observationMetadataKey = 'reusable_network.observability.context';
+const observationMetadataKey = 'netora.observability.context';
 
 // Internal logical state; no raw request/response/cause or caller ID retained.
 final class RequestObservation {

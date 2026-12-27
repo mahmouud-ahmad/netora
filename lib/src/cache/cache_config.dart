@@ -27,7 +27,7 @@ enum CacheEventKind {
   storageFailure,
 }
 
-const cacheRequestSettingsKey = 'reusable_network.cache.settings';
+const cacheRequestSettingsKey = 'netora.cache.settings';
 
 final class CacheRequestSettings {
   CacheRequestSettings({

@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:reusable_network/reusable_network.dart';
+import 'package:netora/netora.dart';
 
 // No real HTTP traffic: deterministic example for VM and JS compilation.
 final class ExampleCacheAdapter implements HttpClientAdapter {

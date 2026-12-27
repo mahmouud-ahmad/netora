@@ -1,4 +1,4 @@
-# reusable_network
+# netora
 
 A pure Dart networking library with transport-independent contracts and a Dio
 implementation. Suitable for Dart and Flutter consumers without a Flutter SDK
@@ -22,12 +22,12 @@ In a consuming project's pubspec.yaml, add a local dependency:
 
 ```yaml
 dependencies:
-  reusable_network:
-    path: ../network_pag
+  netora:
+    path: ../netora
 ```
 
 ```dart
-import 'package:reusable_network/reusable_network.dart';
+import 'package:netora/netora.dart';
 
 Future<void> main() async {
   final ApiClient client = DioApiClient(
@@ -231,7 +231,7 @@ to ApiClient.
 Source responsibilities: client.dart defines contracts/responses, config.dart
 defines settings, cancellation.dart defines independent signals, errors.dart
 maps failures, and dio_client.dart adapts the transport. Public entry point:
-lib/reusable_network.dart. No backend envelope or business model is imposed.
+lib/netora.dart. No backend envelope or business model is imposed.
 
 ## Validation and offline example
 
@@ -349,7 +349,7 @@ final private = await client.get<Object?>('/private', config: RequestConfig(
 ));
 ```
 
-The stable key is `reusable_network.auth.settings`; its value is AuthRequestSettings.
+The stable key is `netora.auth.settings`; its value is AuthRequestSettings.
 The default mode is optional: inject available tokens, otherwise proceed. Required
 mode rejects missing usable credentials. None mode bypasses loading and refresh;
 it preserves explicit headers subject to destination/redirect protection.
@@ -469,7 +469,7 @@ closed by a client. Callers own transport shutdown and separate refresh clients.
 For manual AuthInterceptor installation, direct Dio calls can use
 `interceptor.prepareMetadata(metadata)` as Options.extra to capture generation before
 queueing. Without this, their session starts when onRequest runs. Reserve
-`reusable_network.auth.session` for the private generation stamp; it contains no tokens.
+`netora.auth.session` for the private generation stamp; it contains no tokens.
 
 Token models, auth exceptions and diagnostics omit credential values. The package
 emits no credential logs. Raw provider/transport causes and response objects may
@@ -493,7 +493,7 @@ with fake transport, transient failure, deterministic scheduling and recovery.
 
 ```dart
 import 'dart:convert';
-import 'package:reusable_network/reusable_network.dart';
+import 'package:netora/netora.dart';
 
 Future<void> main() async {
   final client = DioApiClient(
@@ -543,7 +543,7 @@ is separately configurable through `retryableFailures`. Cancellation, TLS errors
 programming failures, authentication failures, and 400/401/403/404/422 never become
 general retries, even under a permissive custom policy.
 
-Use stable metadata key `reusable_network.retry.settings` via the exported constant:
+Use stable metadata key `netora.retry.settings` via the exported constant:
 
 ```dart
 final created = await client.post<Object?>('/items', config: RequestConfig(
@@ -730,7 +730,7 @@ final transfers = DioFileTransferClient(
 
 Alternatively, `DioFileTransferClient.usingClient(existingDioApiClient)` borrows an
 existing logical client. Closing that transfer facade does not close the borrowed
-client. All new public types use `package:reusable_network/reusable_network.dart`.
+client. All new public types use `package:netora/netora.dart`.
 The complete offline example is `example/file_transfer.dart`; it demonstrates
 multipart upload, typed response, memory download, progress, resume and cancellation.
 

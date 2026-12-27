@@ -15,7 +15,7 @@ enum RetryFailureKind {
 
 enum RetryJitter { none, full }
 
-const retryRequestSettingsKey = 'reusable_network.retry.settings';
+const retryRequestSettingsKey = 'netora.retry.settings';
 const maxSafeDelayMicroseconds = 9007199254740991;
 
 // Metadata overrides. False replay permission is mandatory even for custom policy.

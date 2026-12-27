@@ -3,7 +3,7 @@ import 'package:dio/dio.dart';
 import 'events.dart';
 import 'shared_interceptor.dart';
 
-const correlationMetadataKey = 'reusable_network.correlation.guard';
+const correlationMetadataKey = 'netora.correlation.guard';
 
 // Internal per-logical destination boundary; no identifier value is retained.
 final class CorrelationGuardState {
