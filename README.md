@@ -678,6 +678,9 @@ control suppresses the header; only opt in for a verified enforcing adapter.
 
 `MonotonicClock`/`StopwatchClock` measure elapsed durations without wall-clock jumps.
 Inject a fake clock along with a fake scheduler for deterministic tests.
+When a timing sample used only for reporting fails or moves backwards, the
+reported duration is zero. Admission and retry budget checks still use the
+clock directly. A failed initial read releases request registrations.
 NetworkMetrics emits attemptCompleted and requestCompleted records. Counters are
 cumulative per logical request; aggregate final counts from requestCompleted only.
 
@@ -828,16 +831,58 @@ are never interpreted as paths. Caller paths are trusted application configurati
 not a filesystem sandbox. Native parent directories must already exist.
 
 Native destinations write into private temporary directories beside the target.
-Existing targets are rejected unless `overwrite: true`. Final publication uses a
-same-filesystem rename after size/integrity verification. Overwrite stages the old
-target as a backup and restores it if commit fails; the target can briefly be absent
-during replacement. This is not a crash-transaction or cross-process locking protocol.
-Normalized target/partial paths have in-isolate collision leases. External writers,
-symlink aliases, hostile directories and filesystem durability remain integration
-boundaries; provide a custom destination for stronger platform guarantees.
+Existing targets are rejected unless `overwrite: true`. An overwrite session
+records the original file's identity and contents. It checks them before and
+after moving the original to private storage. The target can briefly be absent.
+Publication and backup restoration both require a vacant name. A writer that
+claims the name between the check and the operation keeps it.
 
-`PartialDownloadPolicy.delete` removes new failed staging data. `preserve` saves
-it at the configured partialPath (default target + `.part`) after closing handles.
+On Windows, publication uses a same-volume move without replacement. Rollback
+can retire the published file only after an exclusive handle matches the pinned
+volume and file ID, last write time and SHA-256 digest. The same handle performs
+removal. Failure to establish ownership leaves the occupant in place. These
+checks add full file reads and can reject files held open by other applications.
+POSIX destinations require hard links. Linux rollback checks the published
+inode and its contents, moves a matching candidate to private storage, and
+checks again before retirement. If another writer replaced the candidate
+during the move, Netora tries to return it without replacing any newer file.
+If the name has already been claimed, inspect the private `withdrawn` file.
+On both Windows and Linux, cancellation restores the original when ownership
+can be established and the name is available. Uncertain ownership results in
+a recovery conflict. No shared path is unconditionally unlinked.
+
+On POSIX, successful overwrite can leave a private
+`.network-transfer-*/retained` file. This last link protects late writes
+through descriptors opened before publication. Linux removes it only with
+a read lease and a matching digest. If verification fails or the platform
+lacks supported leases, keep the recovery file until writers have closed,
+then reconcile it with the target. On such platforms allow space for retained
+originals and expect conservative rollback when the target is occupied.
+Conflicts without a backup release empty staging directories. Unexpected
+files are never removed recursively during rollback.
+
+When recovery cannot restore an original, look for the retained copy in the
+private `.network-transfer-*` directory. Its usual name is `backup`. A second
+failure during restoration can leave it under `restoring`.
+The destination `TransferException.cause` holds a `TransferCleanupException`
+with the initiating failure and the rollback error. For a conflicting target
+with a saved original, the rollback `FileSystemException.path` identifies the
+recovery file. If no original existed there is no backup. Inspect raw
+exceptions only in trusted recovery code. Verify the
+original and resolve any conflicting target before restoring it. Never select
+an arbitrary backup by directory order.
+
+After publication, a cleanup error leaves the new file in place and raises
+`TransferCleanupException` with no primary failure. Check the target before
+retrying. The native implementation cannot guarantee recovery across a crash.
+Normalized target/partial paths have in-isolate collision leases. Use a trusted
+parent and private staging directory. Reserve the partial path for this transfer.
+These guards do not coordinate writes through aliases, memory mappings, hostile
+directories or remote storage. Use a custom destination for stronger guarantees.
+
+`PartialDownloadPolicy.delete` removes new failed staging data. For interrupted
+downloads, `preserve` saves progress at the configured partialPath (default
+target + `.part`) after closing handles.
 Existing resume prefixes stay unchanged until successful commit or explicit
 preservation of a newly accepted longer prefix. Native resume stages a copy of the
 prefix, trading additional disk space for corruption protection; it does not buffer
@@ -974,8 +1019,11 @@ final request = DownloadRequest(path: '/file',
 
 Return false to reject; validator programming errors propagate. Readable integrity
 views are supported by native/memory sessions; writer/sink sessions cannot expose
-content for hashing. Integrity failure never publishes a completed result. The
-explicit partial policy decides whether new staging data is retained.
+content for hashing. Native and memory destinations discard the new staging
+data after a size mismatch or a validator that rejects or throws, even with
+`preserve`. The previous partial remains unchanged. Keep using the validator
+on retries, including 416 completion. Custom destinations own their abort and
+partial retention behavior.
 
 ## Transfer errors, platform support and ownership
 
@@ -1150,6 +1198,16 @@ be established. Explicit invalidation errors are always reported. A store that
 ignores atomicity, revision or publication guards can resurrect content; the
 package cannot enforce these guarantees inside an arbitrary adapter.
 
+Automatic eviction checks both the revision and the validationId seen at lookup.
+MemoryCacheStore removes a matching entry synchronously and advances its revision.
+Custom stores have no conditional delete method. Netora uses their guarded write
+to replace the matching representation with an expired version-1 entry with an
+empty payload and no validators. This write preserves the store revision. Netora
+treats the marker as a miss, and it occupies space until replaced or pruned.
+A conflicting eviction leaves the newer entry intact. A network 200 can still
+be delivered, while a 304 requiring eviction fails with CacheValidationException
+if the eviction cannot be confirmed.
+
 ### Authentication scopes and keys
 
 Default scopes combine random session identity, generation and guest/authenticated
@@ -1206,6 +1264,11 @@ including during publication. A store-wide
 revision conservatively also suppresses other pending writes after any invalidation,
 without deleting unrelated entries. Borrowed close permits active work to finish,
 blocks later writes/events and releases owned memory after active requests finish.
+This also blocks automatic eviction. After close, administrative calls through
+the client's cache controller fail with StateError, even through a retained
+reference. Close cannot recall an explicit operation already submitted to a
+store. Owners can still manage a supplied store directly or through a standalone
+CacheController.
 
 ### Cache observability and browser status
 

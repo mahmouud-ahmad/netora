@@ -2,12 +2,21 @@ import 'cache_config.dart';
 import 'cache_store.dart';
 import '../observability/events.dart';
 
+CacheController clientCacheController(
+  CacheStore store,
+  void Function(CacheEvent) emit,
+  bool Function() isClosed,
+) => CacheController._(store, emit, isClosed);
+
 // Opaque identifiers include scope. Only clear explicitly affects all scopes.
 final class CacheController {
-  CacheController(this.store, [this._onEvent]);
+  CacheController(this.store, [this._onEvent]) : _isClosed = null;
+  CacheController._(this.store, this._onEvent, this._isClosed);
   final CacheStore store;
   final void Function(CacheEvent)? _onEvent;
+  final bool Function()? _isClosed;
   Future<void> _run(Future<void> Function() action) async {
+    if (_isClosed?.call() ?? false) throw StateError('Client is closed');
     try {
       await action();
       deliverSafe(_onEvent, const CacheEvent(CacheEventKind.invalidation));

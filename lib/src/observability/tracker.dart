@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../timing.dart';
 import 'events.dart';
+import 'measurement.dart';
 import 'shared_interceptor.dart';
 
 const observationMetadataKey = 'netora.observability.context';
@@ -10,12 +11,12 @@ const observationMetadataKey = 'netora.observability.context';
 final class RequestObservation {
   RequestObservation(this.config, this.clock, this.method, {Duration? started})
     : requestId = generateCorrelationId(),
-      started = started ?? clock.elapsed;
+      started = started ?? sampleTime(clock);
   final ObservabilityConfig config;
   final MonotonicClock clock;
   final String method;
   final String requestId;
-  final Duration started;
+  final Duration? started;
   int attempts = 0;
   int retries = 0;
   Duration waiting = Duration.zero;
@@ -33,7 +34,7 @@ final class RequestObservation {
       NetworkMetricKind.attemptCompleted,
       outcome,
       status: status,
-      attemptDuration: elapsedSince(clock, attempt.started),
+      attemptDuration: observedDuration(clock, attempt.started),
     );
   }
 
@@ -53,7 +54,7 @@ final class RequestObservation {
           attempts: attempts,
           retries: retries,
           statusCode: status,
-          duration: elapsedSince(clock, started),
+          duration: observedDuration(clock, started),
           delay: delay,
           failure: failure,
         ),
@@ -77,7 +78,7 @@ final class RequestObservation {
           retryCount: retries,
           outcome: outcome,
           statusCode: status,
-          totalDuration: elapsedSince(clock, started),
+          totalDuration: observedDuration(clock, started),
           retryWaitingDuration: waiting,
           attemptDuration: attemptDuration,
         ),
@@ -92,7 +93,7 @@ final class RequestObservation {
 final class _Attempt {
   _Attempt(this.context, this.started);
   final RequestObservation context;
-  final Duration started;
+  final Duration? started;
 }
 
 // Shared, configuration-free transport tracker. Put before AuthInterceptor so
@@ -106,7 +107,7 @@ final class AttemptObserverInterceptor extends Interceptor
     final context = options.extra[observationMetadataKey];
     if (context is RequestObservation) {
       context.attempts++;
-      final attempt = _Attempt(context, context.clock.elapsed);
+      final attempt = _Attempt(context, sampleTime(context.clock));
       _attempts[options] = attempt;
       context._pending.add(attempt);
     }

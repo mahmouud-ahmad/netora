@@ -72,18 +72,42 @@ final class TransferExecution {
 }
 
 final class TransferControl {
-  TransferControl(this.token, this.check);
+  TransferControl(this.token, this.check) {
+    // One subscription for the transfer, independent of the number of chunks.
+    token.whenCancel.then<void>(_cancel);
+  }
   final CancelToken token;
   final void Function() check;
+  final _pending = <Completer<Object?>>{};
+
+  void _cancel(DioException error) {
+    if (_pending.isEmpty) return;
+    final failure = const DioErrorMapper().map(error, error.stackTrace);
+    for (final waiter in _pending) {
+      if (!waiter.isCompleted) waiter.completeError(failure, error.stackTrace);
+    }
+    _pending.clear();
+  }
+
   Future<T> wait<T>(Future<T> work) async {
-    // Future.any observes losing futures, including errors after cancellation.
-    final value = await Future.any<T>([
-      work,
-      token.whenCancel.then<T>(
-        (e) => throw const DioErrorMapper().map(e, e.stackTrace),
-      ),
-    ]);
-    check();
-    return value;
+    final waiter = Completer<T>();
+    _pending.add(waiter);
+    // Always observe work, including errors arriving after cancellation.
+    work.then<void>(
+      (value) {
+        if (!waiter.isCompleted) waiter.complete(value);
+      },
+      onError: (Object error, StackTrace trace) {
+        if (!waiter.isCompleted) waiter.completeError(error, trace);
+      },
+    );
+    try {
+      if (token.cancelError case final error?) _cancel(error);
+      final value = await waiter.future;
+      check();
+      return value;
+    } finally {
+      _pending.remove(waiter);
+    }
   }
 }

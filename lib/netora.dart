@@ -23,6 +23,6 @@ export 'src/cache/cache_config.dart';
 export 'src/cache/cache_key.dart';
 export 'src/cache/cache_entry.dart' hide cacheHeaderNames;
 export 'src/cache/cache_store.dart';
-export 'src/cache/memory_cache_store.dart';
+export 'src/cache/memory_cache_store.dart' hide removeMatchingMemoryEntry;
 export 'src/cache/cache_control.dart' hide cacheHttpDate, cacheFreshness;
-export 'src/cache/cache_controller.dart';
+export 'src/cache/cache_controller.dart' hide clientCacheController;

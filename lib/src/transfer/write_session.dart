@@ -9,6 +9,13 @@ abstract interface class TransferWriteSession {
   Future<void> abort();
 }
 
+// Internal capability of built-in destinations. A rejected representation
+// must not replace a trusted prefix, even when interruptions are resumable.
+abstract interface class StagedWriteSession implements TransferWriteSession {
+  @override
+  Future<void> abort({bool discard = false});
+}
+
 typedef OpenFileSession = Future<TransferWriteSession> Function({
   required int offset,
   required bool overwrite,

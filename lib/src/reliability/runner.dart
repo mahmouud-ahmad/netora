@@ -6,6 +6,7 @@ import '../replay.dart';
 import '../timing.dart';
 import '../cancellation.dart';
 import '../observability/events.dart';
+import '../observability/measurement.dart';
 import '../observability/tracker.dart';
 import 'retry.dart';
 import 'retry_after.dart';
@@ -186,7 +187,7 @@ final class RequestExecution {
           status: error.response?.statusCode,
           delay: delay,
         );
-        final waitStart = clock.elapsed;
+        final waitStart = observation == null ? null : sampleTime(clock);
         isWaiting = true;
         try {
           await config.scheduler.wait(delay, delayCancellation);
@@ -195,7 +196,7 @@ final class RequestExecution {
           Error.throwWithStackTrace(failure, failureTrace);
         } finally {
           isWaiting = false;
-          observation?.waiting += elapsedSince(clock, waitStart);
+          observation?.waiting += observedDuration(clock, waitStart);
         }
         _checkCancellation();
         checkSession?.call();

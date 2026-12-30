@@ -75,14 +75,19 @@ final class MemoryTransferDestination extends TransferDestination {
   }
 }
 
-final class _MemorySession implements TransferWriteSession {
+final class _MemorySession implements StagedWriteSession {
   _MemorySession(this.owner, this.data, this.policy);
   final MemoryTransferDestination owner;
   final List<int> data;
   final PartialDownloadPolicy policy;
   bool _finished = false;
+  void _checkOpen() {
+    if (_finished) throw StateError('Inactive memory session');
+  }
+
   @override
   Future<void> write(List<int> bytes) async {
+    _checkOpen();
     if (data.length + bytes.length > owner.maxBytes) {
       throw const TransferException(TransferFailure.destination);
     }
@@ -90,10 +95,17 @@ final class _MemorySession implements TransferWriteSession {
   }
 
   @override
-  Stream<List<int>> openRead() => Stream.value(List.unmodifiable(data));
+  Stream<List<int>> openRead() {
+    _checkOpen();
+    return Stream.value(List.unmodifiable(data));
+  }
+
   @override
   Future<void> commit(void Function() checkActive) async {
+    _checkOpen();
     checkActive();
+    // The callback may have ended this session and released its lease.
+    _checkOpen();
     owner._bytes = List.of(data);
     owner._partial = [];
     owner._busy = false;
@@ -101,9 +113,9 @@ final class _MemorySession implements TransferWriteSession {
   }
 
   @override
-  Future<void> abort() async {
+  Future<void> abort({bool discard = false}) async {
     if (_finished) return;
-    if (policy == PartialDownloadPolicy.preserve) {
+    if (!discard && policy == PartialDownloadPolicy.preserve) {
       owner._partial = List.of(data);
     }
     owner._busy = false;

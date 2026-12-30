@@ -1,6 +1,23 @@
 import 'cache_entry.dart';
 import 'cache_store.dart';
 
+// Internal response eviction. Compare and remove in the same isolate turn,
+// without touching LRU order or advancing the revision on a conflict.
+bool removeMatchingMemoryEntry(
+  MemoryCacheStore store,
+  String key,
+  int revision,
+  String validationId,
+) {
+  if (store._revision != revision ||
+      store._entries[key]?.validationId != validationId) {
+    return false;
+  }
+  store._revision++;
+  store._remove(key);
+  return true;
+}
+
 // In-isolate atomic operations; serialized payloads and immutable metadata.
 // Expired entries remain bounded for optional fallback until explicitly pruned.
 final class MemoryCacheStore implements CacheStore {

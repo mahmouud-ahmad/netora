@@ -30,7 +30,7 @@ final class CacheRuntime {
             maxEntries: config.maxEntries,
             maxBytes: config.maxBytes,
           ) {
-    controller = CacheController(store, emit);
+    controller = clientCacheController(store, emit, () => _closed);
   }
   final CacheConfig config;
   final Uri origin;
@@ -240,6 +240,7 @@ final class CacheOperation {
   final String key, resourceKey;
   int revision = -1;
   CacheEntry? entry, pending;
+  String? _expectedEntryId;
   bool storageUsable = true;
   CacheResponseInfo? info;
   String? observedAuthorization;
@@ -274,6 +275,7 @@ final class CacheOperation {
     final started = now();
     revision = await storage(runtime.store.revision) ?? -1;
     checkActive();
+    if (!runtime.writable) return;
     entry = await storage<CacheEntry?>(() => runtime.store.read(key));
     checkActive();
     if (entry != null &&
@@ -285,6 +287,17 @@ final class CacheOperation {
       entry = null;
     }
     if (!await currentRevision()) entry = null;
+    _expectedEntryId = entry?.validationId;
+    // Keep the identity for the next conditional write, but never deliver
+    // a custom store's empty eviction marker or send validators for it.
+    final candidate = entry;
+    if (candidate != null &&
+        candidate.payloadType == CachePayloadType.empty &&
+        candidate.noCache &&
+        candidate.mustRevalidate &&
+        candidate.freshUntil.microsecondsSinceEpoch == 0) {
+      entry = null;
+    }
     checkActive();
     event(
       entry == null ? CacheEventKind.miss : CacheEventKind.hit,
@@ -298,6 +311,66 @@ final class CacheOperation {
     final current = await storage(runtime.store.revision);
     checkActive();
     return current == revision;
+  }
+
+  bool _canPublish() {
+    if (!runtime.writable || !storageUsable) return false;
+    try {
+      checkActive();
+      return runtime.writable;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // Only the representation observed by this request may be retired.
+  // CacheStore.delete is unconditional, even after a successful read.
+  Future<bool> _evictCandidate() async {
+    final candidate = entry;
+    if (candidate == null || !_canPublish()) return false;
+    final store = runtime.store;
+    if (store is MemoryCacheStore) {
+      if (!removeMatchingMemoryEntry(
+        store,
+        key,
+        revision,
+        candidate.validationId,
+      )) {
+        return false;
+      }
+      // Only a successful physical deletion owns this revision increment.
+      revision++;
+      return true;
+    }
+
+    // Existing adapters already provide atomic compare-and-swap via write.
+    // Replace the old payload with an expired, non-reusable entry. Never
+    // follow this with a key-only delete: a successor could already exist.
+    final expired = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    final marker = CacheEntry(
+      key: key,
+      resourceKey: resourceKey,
+      scope: context.scope,
+      payload: '',
+      payloadType: CachePayloadType.empty,
+      statusCode: 200,
+      headers: const {
+        'cache-control': ['no-cache, must-revalidate'],
+      },
+      storedAt: expired,
+      freshUntil: expired,
+      noCache: true,
+      mustRevalidate: true,
+    );
+    return await storage(
+          () => store.write(
+            marker,
+            expectedRevision: revision,
+            expectedEntryId: candidate.validationId,
+            isValid: _canPublish,
+          ),
+        ) ==
+        true;
   }
 
   bool fresh(CacheEntry candidate) {
@@ -531,15 +604,11 @@ final class CacheOperation {
         response.statusCode == 304 ? 200 : response.statusCode!,
       );
       if (pending == null) {
-        if (!await currentRevision()) throw const CacheValidationException();
-        final afterDeletion = revision + 1;
-        await storage(() => runtime.store.delete(key));
-        // Accept only our own single invalidation, never adopt an unrelated
-        // epoch while deleting a valid but non-storable representation.
-        if (await storage(runtime.store.revision) != afterDeletion) {
+        final removed = await _evictCandidate();
+        checkActive();
+        if (!removed || !await currentRevision()) {
           throw const CacheValidationException();
         }
-        revision = afterDeletion;
       }
       checkActive();
       final result = fromEntry(
@@ -560,7 +629,7 @@ final class CacheOperation {
         200,
       );
       if (pending == null && candidate != null) {
-        await storage(() => runtime.store.delete(key));
+        await _evictCandidate();
       }
     }
     checkActive();
@@ -731,25 +800,18 @@ final class CacheOperation {
                     (secret) => secret.isNotEmpty && value.contains(secret),
                   ),
                 ))) {
-      await storage(() => runtime.store.delete(key));
+      await _evictCandidate();
       pending = null;
       checkActive();
+      if (info?.fromCache ?? false) throw const CacheValidationException();
     }
     if (pending == null || !storageUsable || !runtime.writable) return;
     final wrote = await storage(
       () => runtime.store.write(
         pending!,
         expectedRevision: revision,
-        expectedEntryId: entry?.validationId,
-        isValid: () {
-          if (!runtime.writable) return false;
-          try {
-            checkActive();
-            return true;
-          } catch (_) {
-            return false;
-          }
-        },
+        expectedEntryId: _expectedEntryId,
+        isValid: _canPublish,
       ),
     );
     checkActive();

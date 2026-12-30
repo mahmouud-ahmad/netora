@@ -8,6 +8,7 @@ import '../config.dart';
 import '../dio_client.dart';
 import '../errors.dart';
 import '../observability/events.dart';
+import '../observability/measurement.dart';
 import '../reliability/retry.dart';
 import '../timing.dart';
 import 'execution.dart';
@@ -16,6 +17,7 @@ import 'transfer_destination.dart';
 import 'transfer_errors.dart';
 import 'transfer_models.dart';
 import 'transfer_source.dart';
+import 'write_session.dart' show StagedWriteSession;
 
 // Composition over the existing logical runner. Mid-stream failures are terminal;
 // retry never repeats destination writes. Resume is a separate validated request.
@@ -316,6 +318,7 @@ final class DioFileTransferClient implements FileTransferClient {
     next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     TransferWriteSession? destination;
     var finalized = false;
+    var discard = false;
     Object? primaryFailure;
     StackTrace? primaryTrace;
     try {
@@ -345,6 +348,7 @@ final class DioFileTransferClient implements FileTransferClient {
         final chunk = reader.current;
         if (plan.bodyLength != null &&
             received + chunk.length > plan.bodyLength!) {
+          discard = true;
           throw const TransferException(TransferFailure.integrity);
         }
         await transferIo(
@@ -362,14 +366,19 @@ final class DioFileTransferClient implements FileTransferClient {
           plan.total != null && state.current != plan.total ||
           request.expectedSize != null &&
               state.current != request.expectedSize) {
+        discard = true;
         throw const TransferException(TransferFailure.integrity);
       }
       final validator = request.validateIntegrity;
-      if (validator != null &&
-          !await validator(
-            DownloadIntegrityContext(state.current, destination!.openRead),
-          )) {
-        throw const TransferException(TransferFailure.integrity);
+      if (validator != null) {
+        // A throwing validator also leaves the staged bytes untrusted.
+        discard = true;
+        if (!await validator(
+          DownloadIntegrityContext(state.current, destination!.openRead),
+        )) {
+          throw const TransferException(TransferFailure.integrity);
+        }
+        discard = false;
       }
       control.check();
       await transferIo(
@@ -402,7 +411,11 @@ final class DioFileTransferClient implements FileTransferClient {
       }
       if (!finalized && destination != null) {
         try {
-          await destination.abort();
+          if (discard && destination is StagedWriteSession) {
+            await destination.abort(discard: true);
+          } else {
+            await destination.abort();
+          }
         } catch (error) {
           cleanupFailures.add(error);
         }
@@ -494,12 +507,12 @@ final class _DownloadPlan {
 
 final class _TransferState {
   _TransferState(this.direction, this.config, this.clock, this.progress)
-    : started = clock.elapsed;
+    : started = sampleTime(clock);
   final String id = generateCorrelationId();
   final TransferDirection direction;
   final TransferObservabilityConfig config;
   final MonotonicClock clock;
-  final Duration started;
+  final Duration? started;
   final TransferProgressCallback? progress;
   int attempted = 0, committed = 0, current = 0, attempts = 0;
   int? total, statusCode;
@@ -522,7 +535,7 @@ final class _TransferState {
       bytesAttempted: attempted,
       committedBytes: committed,
       attempts: attempts,
-      duration: elapsedSince(clock, started),
+      duration: observedDuration(clock, started),
       statusCode: statusCode,
       resumed: resumed,
     );

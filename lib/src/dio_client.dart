@@ -210,7 +210,6 @@ final class DioApiClient extends ApiClient {
     final detach = settings.cancellation?.subscribe(logical.cancel);
     _pending.add(logical);
     _activeRequests++;
-    final started = _clock.elapsed;
     RequestObservation? observation;
     RequestExecution? execution;
     void Function()? detachSession;
@@ -221,6 +220,9 @@ final class DioApiClient extends ApiClient {
     Object? logicalFailure;
     StackTrace? logicalFailureTrace;
     try {
+      // Even an injected clock can throw. The finally below owns all
+      // registrations acquired at admission, including pre-dispatch failures.
+      final started = _clock.elapsed;
       // Authentication is transport-wide and may have been installed after this
       // borrower was constructed. Inherit its session and registration lease.
       _inheritAuthentication();
